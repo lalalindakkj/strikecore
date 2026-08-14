@@ -1,20 +1,31 @@
+# ===========================
+# STRIKECORE - Análise de Jogos
+# ===========================
+
+# Importa bibliotecas necessárias
 from pymongo import MongoClient, errors
 import certifi
 import os
 from dotenv import load_dotenv
 
+# Carrega arquivo .env com configurações
 load_dotenv()
 
+# Pega a URL do banco de dados
 url = os.environ.get("MONGO_URL")
 
+# Valida se a URL foi configurada
 if not url:
     raise ValueError("A variável MONGO_URL nao foi configurada")
 
+# Conecta no MongoDB
 client = MongoClient(url, tlsCAFile=certifi.where())
 client.admin.command("ping")
 
+# Seleciona o banco de dados
 db = client["strikecore"]
 
+# Seleciona as coleções
 jogadores = db["jogadores"]
 mapas = db["mapas"]
 partidas = db["partidas"]
@@ -22,6 +33,7 @@ partidas = db["partidas"]
 print("Banco conectado")
 
 
+# Função para criar índices únicos sem dar erro se já existir
 def safe_index(collection, field):
     try:
         collection.create_index(field, unique=True)
@@ -29,11 +41,17 @@ def safe_index(collection, field):
         pass
 
 
+# Cria índices nas coleções
 safe_index(jogadores, "nick")
 safe_index(mapas, "nome")
 safe_index(partidas, "match_id")
 
 
+# ===========================
+# Insere dados de jogadores
+# ===========================
+
+# Jogador Sonic
 jogadores.update_one(
     {"nick": "Sonic"},
     {
@@ -46,6 +64,7 @@ jogadores.update_one(
     upsert=True
 )
 
+# Jogador Knucles
 jogadores.update_one(
     {"nick": "Knucles"},
     {
@@ -59,37 +78,34 @@ jogadores.update_one(
 )
 
 
+# ===========================
+# Insere dados de mapas
+# ===========================
+
 mapas.update_one(
     {"nome": "Terminal"},
-    {
-        "$set": {
-            "modo_principal": "Ranqueada"
-        }
-    },
+    {"$set": {"modo_principal": "Ranqueada"}},
     upsert=True
 )
 
 mapas.update_one(
     {"nome": "Rust"},
-    {
-        "$set": {
-            "modo_principal": "Casual"
-        }
-    },
+    {"$set": {"modo_principal": "Casual"}},
     upsert=True
 )
 
 mapas.update_one(
     {"nome": "Shipment"},
-    {
-        "$set": {
-            "modo_principal": "Mata-Mata"
-        }
-    },
+    {"$set": {"modo_principal": "Mata-Mata"}},
     upsert=True
 )
 
 
+# ===========================
+# Insere dados de partidas
+# ===========================
+
+# Partida 1: Terminal - Ranqueada
 partidas.update_one(
     {"match_id": "20260525_TERMINAL_001"},
     {
@@ -122,7 +138,7 @@ partidas.update_one(
     upsert=True
 )
 
-
+# Partida 2: Rust - Casual
 partidas.update_one(
     {"match_id": "20260526_RUST_001"},
     {
@@ -155,7 +171,7 @@ partidas.update_one(
     upsert=True
 )
 
-
+# Partida 3: Shipment - Mata-Mata
 partidas.update_one(
     {"match_id": "20260527_SHIPMENT_001"},
     {
@@ -188,20 +204,26 @@ partidas.update_one(
     upsert=True
 )
 
-
 print("Dados criados/atualizados sem duplicacao")
 
 
+# ===========================
+# Consultas e análises
+# ===========================
+
+# Lista todos os jogadores
 print("\nJogadores:")
 for j in jogadores.find():
     print(j)
 
 
+# Mostra só jogadores Gold
 print("\nJogadores Gold:")
 for j in jogadores.find({"rank": "Gold"}):
     print(j)
 
 
+# Mostra só nick e rank
 print("\nNick e Rank:")
 for j in jogadores.find(
     {},
@@ -214,6 +236,7 @@ for j in jogadores.find(
     print(j)
 
 
+# Jogadores Gold com nível acima de 15
 print("\nGold acima do nivel 15:")
 for j in jogadores.find(
     {
@@ -224,16 +247,23 @@ for j in jogadores.find(
     print(j)
 
 
+# Ordena jogadores por nível (maior para menor)
 print("\nJogadores ordenados por nivel:")
 for j in jogadores.find().sort("nivel", -1):
     print(j)
 
 
+# Pega só o primeiro jogador
 print("\nPrimeiro jogador cadastrado:")
 for j in jogadores.find().limit(1):
     print(j)
 
 
+# ===========================
+# Atualiza dados
+# ===========================
+
+# Aumenta 1 kill do Sonic na partida de Shipment
 partidas.update_one(
     {
         "match_id": "20260527_SHIPMENT_001",
@@ -249,6 +279,7 @@ partidas.update_one(
 print("\nKills do Sonic atualizadas!")
 
 
+# Muda o rank do Sonic para Gold
 jogadores.update_one(
     {"nick": "Sonic"},
     {
@@ -261,24 +292,30 @@ jogadores.update_one(
 print("Rank do Sonic atualizado!")
 
 
+# Remove o mapa Rust
 mapas.delete_one({"nome": "Rust"})
 
 
+# ===========================
+# Relatórios (Agregações)
+# ===========================
+
+# Kills totais por jogador
 print("\nKills totais por jogador:")
 
 pipeline1 = [
-    {"$unwind": "$players"},
+    {"$unwind": "$players"},  # Separa cada jogador em uma linha
     {
         "$group": {
-            "_id": "$players.nick",
+            "_id": "$players.nick",  # Agrupa por nick
             "kills_totais": {
-                "$sum": "$players.kills"
+                "$sum": "$players.kills"  # Soma os kills
             }
         }
     },
     {
         "$sort": {
-            "kills_totais": -1
+            "kills_totais": -1  # Ordena de maior para menor
         }
     }
 ]
@@ -287,6 +324,7 @@ for r in partidas.aggregate(pipeline1):
     print(r)
 
 
+# Quantos jogadores tem cada rank
 print("\nQuantidade de jogadores por rank:")
 
 pipeline2 = [
@@ -294,7 +332,7 @@ pipeline2 = [
         "$group": {
             "_id": "$rank",
             "quantidade": {
-                "$sum": 1
+                "$sum": 1  # Conta quantos tem
             }
         }
     },
@@ -309,6 +347,7 @@ for r in jogadores.aggregate(pipeline2):
     print(r)
 
 
+# Qual mapa foi mais jogado
 print("\nMapa mais jogado:")
 
 pipeline3 = [
@@ -316,7 +355,7 @@ pipeline3 = [
         "$group": {
             "_id": "$mapa",
             "partidas": {
-                "$sum": 1
+                "$sum": 1  # Conta partidas por mapa
             }
         }
     },
@@ -331,6 +370,7 @@ for r in partidas.aggregate(pipeline3):
     print(r)
 
 
+# Desempenho de cada jogador por tipo de jogo
 print("\nDesempenho por jogador e modo:")
 
 pipeline4 = [
@@ -367,6 +407,7 @@ for r in partidas.aggregate(pipeline4):
     print(r)
 
 
+# Exibe todos os jogadores novamente
 print("\nJogadores:")
 for j in jogadores.find():
     print(j)
